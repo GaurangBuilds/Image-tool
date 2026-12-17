@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Image Tool – offline image, video and audio studio</title>
+<style>
+:root{--bg:#f6f6f4;--fg:#0b0b0b;--mut:#76766f;--line:#dcdcd7;--card:#fff}
+html[data-theme=dark]{--bg:#0b0b0b;--fg:#f4f4f1;--mut:#8d8d87;--line:#2a2a28;--card:#141413}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg);transition:background .2s}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;max-width:1120px;margin:0 auto;padding:22px 20px 8px}
+.logo{font:700 28px/1 ui-serif,"Iowan Old Style",Georgia,serif;letter-spacing:-.03em}.logo i{font-weight:400}
+#tabs{display:flex;gap:4px;padding:4px;border:1px solid var(--line);border-radius:99px;background:var(--card)}
+#tabs button{background:none;color:var(--mut);padding:8px 20px;border-radius:99px}
+#tabs button.on{background:var(--fg);color:var(--bg)}
+.lead{max-width:1120px;margin:0 auto;padding:0 20px;color:var(--mut)}
+main{display:grid;grid-template-columns:310px 1fr;gap:20px;max-width:1120px;margin:0 auto;padding:18px 20px 56px}
+@media(max-width:780px){main{grid-template-columns:1fr}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:4px 18px 18px;align-self:start;max-height:calc(100vh - 40px);overflow:auto;position:sticky;top:16px}
+@media(max-width:780px){.panel{position:static;max-height:none}}
+h3{margin:20px 0 2px;padding-top:14px;border-top:1px solid var(--line);font-size:13px;color:var(--mut);font-weight:600}
+h3:first-child{border:0;padding-top:12px;margin-top:0}
+label{display:block;margin:11px 0 4px;font-size:13px;font-weight:600}label em{font-style:normal;color:var(--mut);font-weight:400}
+label.chk{display:flex;gap:9px;align-items:center;font-weight:400;font-size:14px}
+select,input[type=number],input[type=text]{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--fg);font:inherit}
+input[type=range]{width:100%;accent-color:var(--fg)}input[type=checkbox]{accent-color:var(--fg);width:16px;height:16px}
+button{padding:9px 16px;border:1px solid var(--fg);border-radius:10px;background:var(--fg);color:var(--bg);font:inherit;font-weight:600;cursor:pointer}
+button:hover:not(:disabled){opacity:.82}button:disabled{opacity:.3;cursor:default}
+button.ghost{background:none;color:var(--fg);border-color:var(--line)}.btn{width:100%;margin-top:20px;padding:12px}
+:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+label.drop{display:block;margin:0;padding:48px 20px;text-align:center;font-weight:400;font-size:15px;color:var(--mut);border:1.5px dashed var(--mut);border-radius:20px;cursor:pointer;transition:.15s}
+.drop b{display:block;margin-bottom:6px;color:var(--fg);font:700 32px/1.1 ui-serif,"Iowan Old Style",Georgia,serif;letter-spacing:-.02em}
+.drop.on{background:var(--fg);color:var(--bg);border-style:solid}.drop.on b{color:var(--bg)}
+.row{display:flex;gap:14px;align-items:center;margin-top:10px;padding:12px;background:var(--card);border:1px solid var(--line);border-radius:14px}
+.row .pv{width:92px;height:68px;flex:none;border-radius:9px;overflow:hidden;background:var(--bg);border:1px solid var(--line)}
+.pv img,.pv video{width:100%;height:100%;object-fit:cover;display:block}
+.meta{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.meta b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+small{color:var(--mut);font-size:13px}.meta audio{width:100%;height:30px;margin-top:4px}
+.pg{display:block;height:4px;border-radius:9px;background:var(--line);margin-top:6px;overflow:hidden}.pg u{display:block;height:100%;width:0;background:var(--fg)}
+.act{display:flex;gap:6px}.bar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:14px}
+.note{margin-top:14px;font-size:12px;color:var(--mut)}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="logo">Image<i>Tool</i></div>
+  <nav id="tabs"><button data-t="image">Image</button><button data-t="video">Video</button><button data-t="audio">Audio</button></nav>
+  <button class="ghost" id="theme" aria-label="Switch light or dark">Light / dark</button>
+</div>
+<p class="lead">Compress, convert, enhance and edit. Everything runs on your device, with no uploads and no internet.</p>
+<main>
+  <aside class="panel" id="panel"></aside>
+  <section>
+    <label class="drop" id="drop"><input type="file" id="file" multiple hidden><b id="dt"></b><span id="ds"></span></label>
+    <div id="list"></div>
+    <div class="bar" id="bar" hidden><small id="sum"></small><span class="act"><button id="zipb">Download all (.zip)</button><button class="ghost" id="clr">Clear</button></span></div>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = s => document.querySelector(s), esc = s => s.replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const fb = n => n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(1) + " KB" : (n / 1048576).toFixed(2) + " MB";
+const FMT = { webp: ["image/webp", "webp"], jpeg: ["image/jpeg", "jpg"], png: ["image/png", "png"], avif: ["image/avif", "avif"] };
+const CF = "filter" in CanvasRenderingContext2D.prototype;       // canvas color filters (Chrome/Firefox)
+
+/* ---------- control definitions: the panel is generated from these ---------- */
+const R = (id, label, min, max, val, step = 1, u = "") => ({ id, label, t: "r", min, max, val, step, u });
+const Sl = (id, label, opts, val) => ({ id, label, t: "s", opts, val: val ?? opts[0][0] });
+const C = (id, label, val = false) => ({ id, label, t: "c", val });
+const N = (id, label, ph) => ({ id, label, t: "n", ph, val: "" });
+const T = (id, label, ph) => ({ id, label, t: "t", ph, val: "" });
+const H = h => ({ h });
+const col = p => [R(p + "bri", "Brightness", 0, 200, 100, 1, "%"), R(p + "con", "Contrast", 0, 200, 100, 1, "%"), R(p + "sat", "Saturation", 0, 300, 100, 1, "%"),
+  R(p + "hue", "Hue shift", -180, 180, 0, 1, "°"), R(p + "gray", "Black and white", 0, 100, 0, 1, "%"), R(p + "sep", "Sepia", 0, 100, 0, 1, "%"), R(p + "blur", "Blur", 0, 20, 0, .5, "px")];
+const ROT = [["0", "None"], ["90", "90° right"], ["180", "180°"], ["270", "90° left"]];
+const CFG = {
+  image: [H("Output"), Sl("fmt", "Convert to", [["webp", "WebP"], ["jpeg", "JPEG / JPG"], ["png", "PNG (lossless)"], ["avif", "AVIF (Chrome)"]]),
+    R("q", "Quality", 1, 100, 80, 1, "%"), N("tkb", "Target size in KB (optional)", "e.g. 200"),
+    H("Size and crop"), N("w", "Max width (px)", "auto"), N("h", "Max height (px)", "auto"), C("noup", "Never enlarge", true),
+    Sl("aspect", "Crop to ratio (centered)", [["free", "No crop"], ["1:1", "1:1"], ["4:3", "4:3"], ["3:2", "3:2"], ["16:9", "16:9"], ["3:4", "3:4"], ["2:3", "2:3"], ["9:16", "9:16"]]),
+    H("Rotate and flip"), Sl("rot", "Rotate", ROT), C("fx", "Flip left to right"), C("fy", "Flip upside down"),
+    H("Color and detail"), C("auto", "Auto-enhance levels"), ...col(""), R("shp", "Sharpen", 0, 100, 0, 1, "%"), C("inv", "Invert colors"),
+    H("Extras"), T("wm", "Watermark text", "© your name"), Sl("wmp", "Watermark position", [["br", "Bottom right"], ["bl", "Bottom left"], ["tr", "Top right"], ["tl", "Top left"], ["c", "Center"]]),
+    R("wmo", "Watermark opacity", 10, 100, 60, 1, "%"), Sl("jbg", "JPEG background", [["#fff", "White"], ["#000", "Black"]]), T("pre", "File name prefix"), T("suf", "File name suffix", "-small")],
+  video: [H("Output"), Sl("vfmt", "Container", [["auto", "MP4 when supported"], ["webm", "WebM"]]),
+    Sl("vh", "Resolution (height)", [["0", "Original"], ["2160", "2160p (upscale)"], ["1440", "1440p"], ["1080", "1080p"], ["720", "720p"], ["480", "480p"], ["360", "360p"]]),
+    Sl("vfps", "Frame rate", [["24", "24 fps"], ["30", "30 fps"], ["60", "60 fps"]], "30"), R("vbr", "Quality (bitrate)", 1, 30, 10, 1, " Mbps"),
+    H("Enhance"), C("venh", "Auto-enhance (light, contrast, color)", true), ...col("v"),
+    H("Edit"), R("vsp", "Speed", .25, 4, 1, .25, "×"), N("vs", "Trim start (sec)", "0"), N("ve", "Trim end (sec)", "end"),
+    Sl("vrot", "Rotate", ROT), C("vfx", "Flip left to right"), T("vwm", "Watermark text"),
+    H("Sound"), C("vmute", "Remove sound"), R("vvol", "Volume", 0, 300, 100, 10, "%"), C("aonly", "Extract audio only (WAV)")],
+  audio: [H("Clean up"), R("ahp", "Cut rumble (high-pass)", 0, 400, 0, 10, " Hz"), C("agate", "Noise gate"), C("acomp", "Even out loudness"), C("anorm", "Normalize volume", true),
+    H("Tone"), R("abass", "Bass", -12, 12, 0, 1, " dB"), R("amid", "Voice presence", -12, 12, 0, 1, " dB"), R("atreb", "Treble", -12, 12, 0, 1, " dB"), R("avol", "Gain", -12, 12, 0, 1, " dB"),
+    H("Edit"), R("asp", "Speed", .5, 2, 1, .05, "×"), N("as", "Trim start (sec)", "0"), N("ae", "Trim end (sec)", "end"), R("afi", "Fade in", 0, 10, 0, .5, " s"), R("afo", "Fade out", 0, 10, 0, .5, " s"), C("arev", "Reverse"),
+    H("Export"), Sl("asr", "Sample rate", [["44100", "44.1 kHz"], ["48000", "48 kHz"], ["22050", "22 kHz (smaller)"]]), C("amono", "Mono (half the size)")]
+};
+const V = {}; Object.values(CFG).flat().forEach(c => { if (c.id) V[c.id] = c.val; });
+const g = id => V[id];
+let tab = "image", items = [], uid = 0, runId = 0, timer = 0;
+const TXT = { image: ["Drop images here", "or click to choose. You can also paste. PNG, JPG, WebP, AVIF, GIF, BMP."], video: ["Drop videos here", "MP4, MOV and WebM. Processing runs in real time, so keep this tab open."], audio: ["Drop audio here", "MP3, WAV, M4A, OGG, or a video to pull its sound out."] };
+const ACC = { image: "image/*", video: "video/*", audio: "audio/*,video/*" };
+
+function build() {
+  $("#panel").innerHTML = CFG[tab].map(c => c.h ? `<h3>${c.h}</h3>` : c.t === "c"
+    ? `<label class="chk"><input type="checkbox" id="${c.id}" ${V[c.id] ? "checked" : ""}>${c.label}</label>`
+    : `<label for="${c.id}">${c.label}${c.t === "r" ? ` <em id="o_${c.id}"></em>` : ""}</label>` + (c.t === "r"
+      ? `<input type="range" id="${c.id}" min="${c.min}" max="${c.max}" step="${c.step}" value="${V[c.id]}">`
+      : c.t === "s" ? `<select id="${c.id}">${c.opts.map(o => `<option value="${o[0]}"${o[0] == V[c.id] ? " selected" : ""}>${o[1]}</option>`).join("")}</select>`
+      : `<input id="${c.id}" type="${c.t === "n" ? "number" : "text"}" placeholder="${esc(c.ph || "")}" value="${esc(String(V[c.id]))}">`)).join("")
+    + (tab === "image" ? "" : `<button class="btn" id="run">Process ${tab} files</button>`)
+    + (CF || tab === "audio" ? "" : `<p class="note">Color filters need Chrome or Firefox.</p>`);
+  CFG[tab].forEach(c => {
+    if (!c.id) return;
+    const e = $("#" + c.id), sh = () => { const o = $("#o_" + c.id); if (o) o.textContent = V[c.id] + c.u; };
+    e.oninput = () => { V[c.id] = c.t === "c" ? e.checked : e.value; sh(); if (tab === "image") { clearTimeout(timer); timer = setTimeout(runAll, 200); } };
+    sh();
+  });
+  if ($("#run")) $("#run").onclick = runAll;
+}
+function setTab(t) {
+  tab = t;
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === t));
+  $("#dt").textContent = TXT[t][0]; $("#ds").textContent = TXT[t][1]; $("#file").accept = ACC[t];
+  build(); draw();
+}
+
+/* ---------- image tools ---------- */
+const FL = p => `brightness(${g(p + "bri")}%) contrast(${g(p + "con")}%) saturate(${g(p + "sat")}%) hue-rotate(${g(p + "hue")}deg) blur(${g(p + "blur")}px) grayscale(${g(p + "gray")}%) sepia(${g(p + "sep")}%)`;
+const toBlob = (c, m, q) => new Promise(r => c.toBlob(r, m, q));
+async function enc(c, f, q, kb) {
+  if (f === "png") return toBlob(c, "image/png");
+  if (!kb) return toBlob(c, FMT[f][0], q);
+  let lo = .05, hi = 1, best = null;                       // binary-search quality to hit the target size
+  for (let i = 0; i < 7; i++) { const m = (lo + hi) / 2, b = await toBlob(c, FMT[f][0], m); if (b && b.size <= kb * 1024) { best = b; lo = m; } else hi = m; }
+  return best || toBlob(c, FMT[f][0], .05);
+}
+function levels(c) {                                       // stretch the histogram: auto contrast
+  const x = c.getContext("2d"), s = x.getImageData(0, 0, c.width, c.height), p = s.data, hs = new Uint32Array(256), n = p.length / 4;
+  for (let i = 0; i < p.length; i += 4) hs[(p[i] * .3 + p[i + 1] * .59 + p[i + 2] * .11) | 0]++;
+  let lo = 0, hi = 255, a = 0;
+  while (lo < 255 && (a += hs[lo]) < n * .005) lo++;
+  a = 0; while (hi > 0 && (a += hs[hi]) < n * .005) hi--;
+  if (hi - lo < 20) return;
+  const f = 255 / (hi - lo);
+  for (let i = 0; i < p.length; i += 4) for (let k = 0; k < 3; k++) p[i + k] = (p[i + k] - lo) * f;
+  x.putImageData(s, 0, 0);
+}
+function sharpen(c, a) {                                   // 3x3 convolution
+  const x = c.getContext("2d"), w = c.width, h = c.height, s = x.getImageData(0, 0, w, h), d = x.createImageData(w, h), p = s.data, o = d.data;
+  for (let y = 0; y < h; y++) for (let i = 0; i < w; i++) {
+    const k = (y * w + i) * 4;
+    for (let q = 0; q < 3; q++) {
+      const u = y ? k - w * 4 + q : k + q, dn = y < h - 1 ? k + w * 4 + q : k + q, l = i ? k - 4 + q : k + q, r = i < w - 1 ? k + 4 + q : k + q;
+      o[k + q] = p[k + q] * (1 + 4 * a) - a * (p[u] + p[dn] + p[l] + p[r]);
+    }
+    o[k + 3] = p[k + 3];
+  }
+  x.putImageData(d, 0, 0);
+}
+function mark(x, w, h, t, p, o) {
+  if (!t) return;
+  const s = Math.max(14, Math.round(w * .04)), pad = s;
+  x.font = `600 ${s}px system-ui,sans-serif`; x.textBaseline = "middle"; x.globalAlpha = o; x.fillStyle = "#fff"; x.shadowColor = "#000"; x.shadowBlur = s / 4;
+  const m = x.measureText(t).width;
+  x.fillText(t, p.includes("l") ? pad : p.includes("r") ? w - m - pad : (w - m) / 2, p.includes("t") ? pad + s / 2 : p.includes("b") ? h - pad - s / 2 : h / 2);
+  x.globalAlpha = 1; x.shadowBlur = 0;
+}
+function setOut(it, b, name, info) {
+  if (it.url2) URL.revokeObjectURL(it.url2);
+  it.out = b; it.outName = name; it.info = info; it.url2 = URL.createObjectURL(b);
+}
+async function pImage(it) {
+  const f = g("fmt"), img = it.img, asp = g("aspect"), rot = +g("rot"), w = +g("w") || 0, h = +g("h") || 0;
+  let sw = img.naturalWidth, sh = img.naturalHeight, sx = 0, sy = 0;
+  if (asp !== "free") {
+    const [a, b] = asp.split(":").map(Number), r = a / b;
+    if (sw / sh > r) { const n = Math.round(sh * r); sx = Math.round((sw - n) / 2); sw = n; } else { const n = Math.round(sw / r); sy = Math.round((sh - n) / 2); sh = n; }
+  }
+  const sp = rot === 90 || rot === 270, ow = sp ? sh : sw, oh = sp ? sw : sh;
+  let k = 1;
+  if (w || h) { k = Math.min(w ? w / ow : Infinity, h ? h / oh : Infinity); if (g("noup")) k = Math.min(k, 1); }
+  const cw = Math.max(1, Math.round(ow * k)), ch = Math.max(1, Math.round(oh * k)), c = document.createElement("canvas");
+  c.width = cw; c.height = ch;
+  const x = c.getContext("2d", { willReadFrequently: true });
+  if (f === "jpeg") { x.fillStyle = g("jbg"); x.fillRect(0, 0, cw, ch); }
+  x.imageSmoothingQuality = "high";
+  if (CF) x.filter = FL("") + ` invert(${g("inv") ? 100 : 0}%)`;
+  x.translate(cw / 2, ch / 2); x.rotate(rot * Math.PI / 180); x.scale(g("fx") ? -1 : 1, g("fy") ? -1 : 1);
+  const dw = sp ? ch : cw, dh = sp ? cw : ch;
+  x.drawImage(img, sx, sy, sw, sh, -dw / 2, -dh / 2, dw, dh);
+  x.setTransform(1, 0, 0, 1, 0, 0); if (CF) x.filter = "none";
+  if (g("auto")) levels(c);
+  if (+g("shp")) sharpen(c, +g("shp") / 100);
+  mark(x, cw, ch, g("wm"), g("wmp"), +g("wmo") / 100);
+  const b = await enc(c, f, +g("q") / 100, +g("tkb") || 0);
+  if (!b) throw new Error("Could not encode this image.");
+  const ok = b.type === FMT[f][0], sv = Math.round((1 - b.size / it.file.size) * 100);
+  setOut(it, b, g("pre") + it.base + g("suf") + "." + (ok ? FMT[f][1] : "png"),
+    `Now <b>${fb(b.size)}</b> · ${cw}×${ch} · ${sv >= 0 ? "↓" + sv : "↑" + -sv}%` + (ok ? "" : " · ⚠ this browser can’t make that format, so it saved PNG. Try Chrome."));
+}
+
+/* ---------- video studio (canvas + MediaRecorder, real time) ---------- */
+function pickType() {
+  const all = ["video/mp4;codecs=avc1,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm"];
+  return (g("vfmt") === "webm" ? all.slice(2) : all).find(t => typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(t));
+}
+async function pVideo(it) {
+  if (g("aonly")) return pAudio(it);
+  const mt = pickType(); if (!mt) throw new Error("This browser can’t record video. Use Chrome or Edge.");
+  const v = document.createElement("video"); v.src = it.url; v.playsInline = true; v.preload = "auto";
+  await new Promise((r, j) => { v.onloadedmetadata = r; v.onerror = () => j(new Error("This browser can’t read that video.")); });
+  const hh = +g("vh"), rot = +g("vrot"), dur = v.duration;
+  let bw = v.videoWidth, bh = v.videoHeight;
+  if (hh) { bw = bw * hh / bh; bh = hh; }
+  bw = Math.round(bw / 2) * 2; bh = Math.round(bh / 2) * 2;
+  const sp = rot === 90 || rot === 270, cw = sp ? bh : bw, ch = sp ? bw : bh, c = document.createElement("canvas");
+  c.width = cw; c.height = ch;
+  const x = c.getContext("2d"); x.imageSmoothingQuality = "high";
+  let st = +g("vs") || 0, en = +g("ve") || dur; if (en > dur || en <= st) en = dur; if (st >= dur) st = 0;
+  if (st > 0) { v.currentTime = st; await new Promise(r => v.onseeked = r); }
+  v.playbackRate = +g("vsp");
+  const stream = c.captureStream(+g("vfps")); let ac;
+  if (!g("vmute")) {
+    try {
+      ac = new (window.AudioContext || webkitAudioContext)();
+      const s = ac.createMediaElementSource(v), gn = ac.createGain(), d = ac.createMediaStreamDestination();
+      gn.gain.value = +g("vvol") / 100; s.connect(gn); gn.connect(d);
+      d.stream.getAudioTracks().forEach(t => stream.addTrack(t));
+    } catch (e) { /* no audio track, video still works */ }
+  }
+  const fl = CF ? FL("v") + (g("venh") ? " contrast(1.1) saturate(1.15) brightness(1.03)" : "") : "none";
+  const blob = await new Promise((res, rej) => {
+    const parts = [], rec = new MediaRecorder(stream, { mimeType: mt, videoBitsPerSecond: +g("vbr") * 1e6 });
+    rec.ondataavailable = e => e.data.size && parts.push(e.data);
+    rec.onstop = () => { if (ac) ac.close(); res(new Blob(parts, { type: mt.split(";")[0] })); };
+    const tick = () => {
+      if (v.ended || v.currentTime >= en) { v.pause(); rec.stop(); return; }
+      x.filter = fl; x.save(); x.translate(cw / 2, ch / 2); x.rotate(rot * Math.PI / 180); x.scale(g("vfx") ? -1 : 1, 1);
+      x.drawImage(v, -bw / 2, -bh / 2, bw, bh); x.restore(); x.filter = "none";
+      mark(x, cw, ch, g("vwm"), "br", .7);
+      it.prog = (v.currentTime - st) / (en - st);
+      const bar = $("#pg" + it.id); if (bar) bar.style.width = Math.round(it.prog * 100) + "%";
+      requestAnimationFrame(tick);
+    };
+    rec.start(500); v.play().then(tick).catch(rej);
+  });
+  const ext = mt.includes("mp4") ? "mp4" : "webm";
+  setOut(it, blob, it.base + "-enhanced." + ext, `Now <b>${fb(blob.size)}</b> · ${cw}×${ch} · ${((en - st) / +g("vsp")).toFixed(1)}s · ${ext.toUpperCase()}` + (ext === "webm" ? " · ⚠ this browser can’t record MP4" : ""));
+}
+
+/* ---------- audio studio (Web Audio offline render -> WAV) ---------- */
+function wav(D, sr) {
+  const n = D[0].length, ch = D.length, buf = new ArrayBuffer(44 + n * ch * 2), v = new DataView(buf);
+  const s = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  s(0, "RIFF"); v.setUint32(4, 36 + n * ch * 2, true); s(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, ch, true);
+  v.setUint32(24, sr, true); v.setUint32(28, sr * ch * 2, true); v.setUint16(32, ch * 2, true); v.setUint16(34, 16, true); s(36, "data"); v.setUint32(40, n * ch * 2, true);
+  let o = 44;
+  for (let i = 0; i < n; i++) for (let c = 0; c < ch; c++) { const y = Math.max(-1, Math.min(1, D[c][i])); v.setInt16(o, y < 0 ? y * 32768 : y * 32767, true); o += 2; }
+  return new Blob([buf], { type: "audio/wav" });
+}
+function wave(d) {
+  const c = document.createElement("canvas"); c.width = 200; c.height = 72;
+  const x = c.getContext("2d"), n = (d.length / 200 | 0) || 1; x.fillStyle = getComputedStyle(document.body).color;
+  for (let i = 0; i < 200; i++) { let m = 0; for (let j = 0; j < n; j += Math.max(1, n / 50 | 0)) m = Math.max(m, Math.abs(d[i * n + j] || 0)); x.fillRect(i, 36 - m * 34, 1, Math.max(1, m * 68)); }
+  return c.toDataURL();
+}
+async function pAudio(it) {
+  const a0 = new (window.AudioContext || webkitAudioContext)();
+  let buf; try { buf = await a0.decodeAudioData(await it.file.arrayBuffer()); } catch (e) { throw new Error("This browser can’t read that audio."); } finally { a0.close(); }
+  const sp = +g("asp"), sr = +g("asr"), dur = buf.duration, nc = g("amono") ? 1 : Math.min(2, buf.numberOfChannels);
+  let st = +g("as") || 0, en = +g("ae") || dur; if (en > dur || en <= st) en = dur; if (st >= dur) st = 0;
+  const off = new OfflineAudioContext(nc, Math.max(1, Math.ceil((en - st) / sp * sr)), sr), src = off.createBufferSource();
+  src.buffer = buf; src.playbackRate.value = sp;
+  let n = src;
+  const fx = (type, freq, gain) => { const f = off.createBiquadFilter(); f.type = type; f.frequency.value = freq; if (gain !== undefined) f.gain.value = gain; n.connect(f); n = f; };
+  if (+g("ahp")) fx("highpass", +g("ahp"));
+  fx("lowshelf", 150, +g("abass")); fx("peaking", 2000, +g("amid")); fx("highshelf", 6000, +g("atreb"));
+  if (g("acomp")) { const k = off.createDynamicsCompressor(); k.threshold.value = -26; k.ratio.value = 4; n.connect(k); n = k; }
+  const gn = off.createGain(); gn.gain.value = 10 ** (+g("avol") / 20); n.connect(gn); gn.connect(off.destination);
+  src.start(0, st, en - st);
+  const out = await off.startRendering(), D = [...Array(out.numberOfChannels)].map((_, i) => out.getChannelData(i));
+  if (g("arev")) D.forEach(d => d.reverse());
+  if (g("agate")) D.forEach(d => { const th = 10 ** (-45 / 20); let e = 0; for (let i = 0; i < d.length; i++) { e = Math.max(Math.abs(d[i]), e * .9995); if (e < th) d[i] *= (e / th) ** 2; } });
+  const fi = (+g("afi") || 0) * sr, fo = (+g("afo") || 0) * sr;
+  if (fi || fo) D.forEach(d => { for (let i = 0; i < d.length; i++) { let m = 1; if (fi && i < fi) m = i / fi; if (fo && i > d.length - fo) m = Math.min(m, (d.length - i) / fo); d[i] *= m; } });
+  if (g("anorm")) {
+    let pk = 0; D.forEach(d => { for (let i = 0; i < d.length; i++) pk = Math.max(pk, Math.abs(d[i])); });
+    if (pk > 0) D.forEach(d => { for (let i = 0; i < d.length; i++) d[i] *= .89 / pk; });
+  }
+  const b = wav(D, sr); it.thumb = wave(D[0]);
+  setOut(it, b, it.base + "-enhanced.wav", `Now <b>${fb(b.size)}</b> · ${(D[0].length / sr).toFixed(1)}s · ${sr / 1000} kHz · ${nc === 1 ? "mono" : "stereo"}`);
+}
+
+/* ---------- queue, files, list ---------- */
+const PROC = { image: pImage, video: pVideo, audio: pAudio };
+async function runAll() {
+  const id = ++runId;
+  for (const it of items.filter(i => i.kind === tab)) {
+    if (id !== runId) return;
+    it.busy = 1; it.err = null; it.prog = 0; draw();
+    try { await PROC[it.kind](it); } catch (e) { it.err = e.message || String(e); it.out = null; }
+    it.busy = 0;
+  }
+  if (id === runId) draw();
+}
+async function add(list) {
+  let first;
+  for (const f of Array.from(list)) {
+    const kind = f.type.split("/")[0]; if (!PROC[kind]) continue;
+    const url = URL.createObjectURL(f), it = { id: ++uid, kind, file: f, url, base: f.name.replace(/\.[^.]+$/, "") || "file" };
+    if (kind === "image") {
+      const im = new Image(); im.src = url;
+      try { await im.decode(); } catch (e) { URL.revokeObjectURL(url); continue; }
+      if (!im.naturalWidth) { URL.revokeObjectURL(url); continue; }
+      it.img = im;
+    }
+    items.push(it); first = first || kind;
+  }
+  if (first && first !== tab) setTab(first); else draw();
+  if (first === "image") runAll();
+}
+function draw() {
+  const L = items.filter(i => i.kind === tab);
+  $("#list").innerHTML = L.map(i => {
+    const pv = i.kind === "image" ? `<img src="${i.url2 || i.url}" alt="">` : i.kind === "video" ? `<video src="${i.url2 || i.url}" muted controls preload="metadata"></video>` : i.thumb ? `<img src="${i.thumb}" alt="">` : "";
+    const info = i.err ? `<small>⚠ ${esc(i.err)}</small>` : i.busy ? `<small>Working…</small><i class="pg"><u id="pg${i.id}"></u></i>` : i.out ? `<small>${i.info}</small>` : `<small>${i.kind === "image" ? "Queued" : "Ready. Press Process."}</small>`;
+    return `<div class="row"><div class="pv">${pv}</div><div class="meta"><b>${esc(i.file.name)}</b><small>Was ${fb(i.file.size)}${i.img ? " · " + i.img.naturalWidth + "×" + i.img.naturalHeight : ""}</small>${info}${i.kind === "audio" && i.url2 ? `<audio src="${i.url2}" controls></audio>` : ""}</div>
+      <div class="act"><button data-dl="${i.id}" ${i.out && !i.busy ? "" : "disabled"}>Download</button><button class="ghost" data-rm="${i.id}" aria-label="Remove">✕</button></div></div>`;
+  }).join("");
+  const D = L.filter(i => i.out);
+  $("#bar").hidden = !L.length;
+  $("#sum").textContent = D.length + " of " + L.length + " ready · " + fb(D.reduce((t, i) => t + i.file.size, 0)) + " → " + fb(D.reduce((t, i) => t + i.out.size, 0));
+  $("#zipb").disabled = !D.length;
+}
+function save(blob, name) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+/*ZIP*/
+const crcT = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u) { let c = -1; for (let i = 0; i < u.length; i++) c = crcT[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ -1) >>> 0; }
+async function zip(files) {
+  const enc = new TextEncoder(), parts = [], cen = []; let off = 0;
+  for (const f of files) {
+    const data = new Uint8Array(await f.blob.arrayBuffer()), nm = enc.encode(f.name), cr = crc32(data);
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(12, 0x21, true); lh.setUint32(14, cr, true);
+    lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, nm.length, true);
+    parts.push(lh.buffer, nm, data);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(14, 0x21, true); ch.setUint32(16, cr, true);
+    ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true); ch.setUint16(28, nm.length, true); ch.setUint32(42, off, true);
+    cen.push(ch.buffer, nm); off += 30 + nm.length + data.length;
+  }
+  const csz = cen.reduce((t, p) => t + p.byteLength, 0), end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, csz, true); end.setUint32(16, off, true);
+  return new Blob([...parts, ...cen, end.buffer], { type: "application/zip" });
+}
+/*ENDZIP*/
+
+/* ---------- events ---------- */
+const drop = $("#drop");
+["dragenter", "dragover"].forEach(e => addEventListener(e, v => { v.preventDefault(); drop.classList.add("on"); }));
+["dragleave", "drop"].forEach(e => addEventListener(e, v => { v.preventDefault(); drop.classList.remove("on"); }));
+addEventListener("drop", v => add(v.dataTransfer.files));
+addEventListener("paste", v => add(v.clipboardData.files));
+$("#file").onchange = e => { add(e.target.files); e.target.value = ""; };
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => setTab(b.dataset.t));
+$("#theme").onclick = () => { const r = document.documentElement; r.dataset.theme = r.dataset.theme === "dark" ? "light" : "dark"; };
+$("#list").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const i = items.find(x => String(x.id) === (b.dataset.dl || b.dataset.rm)); if (!i) return;
+  if (b.dataset.dl) save(i.out, i.outName);
+  else { items = items.filter(x => x !== i); URL.revokeObjectURL(i.url); if (i.url2) URL.revokeObjectURL(i.url2); draw(); }
+};
+$("#zipb").onclick = async () => {
+  const used = new Map();
+  const list = items.filter(i => i.kind === tab && i.out).map(i => {
+    let n = i.outName; const c = used.get(n) || 0; used.set(n, c + 1);
+    if (c) { const d = n.lastIndexOf("."); n = n.slice(0, d) + "-" + c + n.slice(d); }
+    return { name: n, blob: i.out };
+  });
+  save(await zip(list), tab + "-converted.zip");
+};
+$("#clr").onclick = () => {
+  runId++;
+  items.filter(i => i.kind === tab).forEach(i => { URL.revokeObjectURL(i.url); if (i.url2) URL.revokeObjectURL(i.url2); });
+  items = items.filter(i => i.kind !== tab); draw();
+};
+if (matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.theme = "dark";
+setTab("image");
+</script>
+</body>
+</html>
